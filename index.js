@@ -1,7 +1,13 @@
 const { 
-    Client, 
-    GatewayIntentBits 
+    Client,
+    GatewayIntentBits
 } = require("discord.js");
+
+const {
+    joinVoiceChannel,
+    createAudioPlayer,
+    createAudioResource
+} = require("@discordjs/voice");
 
 const express = require("express");
 const dotenv = require("dotenv");
@@ -13,22 +19,19 @@ const app = express();
 
 app.use(express.json());
 
-
 const client = new Client({
-    intents: [
+    intents:[
         GatewayIntentBits.Guilds
     ]
 });
 
 
-
-client.once("ready", () => {
+client.once("ready",()=>{
     console.log(`Bot działa jako ${client.user.tag}`);
 });
 
 
-
-app.get("/songs", (req,res)=>{
+app.get("/songs",(req,res)=>{
 
     const songs = JSON.parse(
         fs.readFileSync("songs.json")
@@ -39,19 +42,60 @@ app.get("/songs", (req,res)=>{
 });
 
 
-
 app.post("/play",(req,res)=>{
 
-    const song = req.body.song;
+    const songId = req.body.song;
 
-    console.log(
-        "Żądanie od Robloxa:",
-        song
+    const songs = JSON.parse(
+        fs.readFileSync("songs.json")
     );
 
+    const song = songs.find(
+        x => x.id === songId
+    );
+
+    if(!song){
+        return res.status(404).json({
+            error:"Nie znaleziono piosenki"
+        });
+    }
+
+
+    const guild = client.guilds.cache.get(
+        process.env.GUILD_ID
+    );
+
+
+    const channel = guild.channels.cache.get(
+        process.env.VOICE_CHANNEL_ID
+    );
+
+
+    const connection = joinVoiceChannel({
+
+        channelId:channel.id,
+        guildId:guild.id,
+        adapterCreator:guild.voiceAdapterCreator
+
+    });
+
+
+    const player = createAudioPlayer();
+
+
+    const resource = createAudioResource(
+        "./songs/" + song.file
+    );
+
+
+    connection.subscribe(player);
+
+    player.play(resource);
+
+
     res.json({
-        status:"received",
-        song:song
+        status:"playing",
+        song:song.title
     });
 
 });
@@ -61,12 +105,10 @@ app.listen(
     process.env.PORT,
     ()=>{
         console.log(
-            "API działa na porcie "
-            + process.env.PORT
+            "API działa"
         );
     }
 );
-
 
 
 client.login(
